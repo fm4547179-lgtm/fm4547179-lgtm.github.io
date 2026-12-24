@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>كل عام وأنت بألف خير حبيبي حسوناتي</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: #050507;
+      color: #ffe8f3;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow: hidden;
+    }
+    .frame {
+      width: min(460px, 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .wish {
+      font-size: clamp(1.05rem, 4.2vw, 1.45rem);
+      font-weight: 700;
+      text-align: center;
+      color: #ffd9ec;
+      text-shadow: 0 0 14px rgba(250, 98, 168, 0.85);
+    }
+    canvas {
+      width: 100%;
+      aspect-ratio: 9 / 16;
+      max-height: 78vh;
+      border-radius: 14px;
+      background: #050507;
+      box-shadow: 0 0 36px rgba(246, 120, 175, 0.18);
+    }
+    .bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      background: #1b1219;
+      color: #ffd9ec;
+      border: 1px solid rgba(255, 165, 210, 0.35);
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="wish">كل عام وأنت بألف خير حبيبي حسوناتي ❤️</div>
+    <canvas id="c" width="540" height="960"></canvas>
+    <div class="bar">
+      <button id="replay">إعادة البناء</button>
+      <button id="pause">إيقاف / تشغيل</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    const COLS = 86;
+    const ROWS = 112;
+    const CHARS = " .:-=+*#%@";
+    const TOP_PAD = 70;
+    const BOT_PAD = 135;
+    const GRID_H = canvas.height - TOP_PAD - BOT_PAD;
+    const CELL_W = canvas.width / COLS;
+    const CELL_H = GRID_H / ROWS;
+
+    const particles = [];
+    const rng = (seed) => {
+      let s = seed % 2147483647;
+      if (s <= 0) s += 2147483646;
+      return () => (s = (s * 16807) % 2147483647) / 2147483647;
+    };
+    const rand = rng(42);
+
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function mix(a, b, t) {
+      t = clamp(t, 0, 1);
+      return [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t
+      ];
+    }
+
+    // بناء سحابة نقاط ثلاثية الأبعاد للباقة (ورق وردي، شريط، أوراق، ورود جورية، زنابق ليليوم)
+    function buildBouquet() {
+      // 1) ورق التغليف المخروطي الوردي
+      for (let i = 0; i < 3400; i++) {
+        const h = rand(); // 0 أسفل، 1 أعلى
+        const r = 0.22 + Math.pow(h, 0.85) * 1.38;
+        const a = rand() * Math.PI * 2;
+        const y = -2.2 + h * 2.15;
+        const fold = 0.86 + 0.14 * Math.cos(a * 5);
+        const x = Math.cos(a) * r * fold;
+        const z = Math.sin(a) * r * fold;
+        const light = 0.45 + 0.55 * clamp((x * 0.45 + z * 0.65 + 1.1) / 2.2, 0, 1);
+        const col = mix([138, 56, 86], [250, 178, 198], light);
+        const isRibbon = Math.abs(h - 0.34) < 0.045;
+        particles.push({
+          x, y, z,
+          color: isRibbon ? [252, 232, 224] : col,
+          kind: isRibbon ? "ribbon" : "paper",
+          stage: 0.05 + h * 0.35
+        });
+      }
+
+      // 2) أوراق خضراء داكنة
+      for (let i = 0; i < 1300; i++) {
+        const a = rand() * Math.PI * 2;
+        const rad = 0.35 + rand() * 1.35;
+        const y = -0.35 + rand() * 0.85 - rad * 0.18;
+        const col = mix([18, 54, 30], [92, 152, 74], rand());
+        particles.push({
+          x: Math.cos(a) * rad, y, z: Math.sin(a) * rad,
+          color: col, kind: "leaf", stage: 0.28 + rand() * 0.25
+        });
+      }
+
+      // 3) ورود جورية (وردية وكريمية)
+      const roseCenters = [
+        [-0.95, 0.25, 0.35], [0.95, 0.28, 0.3], [-0.45, 0.55, 0.72],
+        [0.52, 0.52, 0.68], [0.0, 0.2, 0.92], [-1.15, 0.05, -0.35],
+        [1.12, 0.08, -0.32], [-0.35, 0.72, -0.55], [0.42, 0.7, -0.52],
+        [0.0, 0.82, 0.05], [-0.72, 0.42, -0.82], [0.75, 0.45, -0.78]
+      ];
+      roseCenters.forEach(([cx, cy, cz], idx) => {
+        const cream = idx % 3 === 0;
+        for (let i = 0; i < 290; i++) {
+          const u = rand() * Math.PI * 2;
+          const v = rand();
+          const rad = 0.06 + v * 0.42;
+          const swirl = Math.sin(u * 5 + v * 6) * 0.08;
+          const px = cx + Math.cos(u) * rad;
+          const pz = cz + Math.sin(u) * rad;
+          const py = cy + (1 - v) * 0.24 + swirl;
+          const base = cream
+            ? mix([146, 98, 56], [252, 234, 196], v * 0.85 + 0.15)
+            : mix([124, 30, 52], [248, 152, 168], v * 0.85 + 0.15);
+          particles.push({
+            x: px, y: py, z: pz,
+            color: base, kind: "rose", stage: 0.38 + rand() * 0.32
+          });
+        }
+      });
+
+      // 4) 9 أزهار ليليوم (أبيض بالأطراف + وردي عميق + بقع عنبية + سداة برتقالية)
+      const lilies = [
+        [0.0, 1.08, 0.35, 0.15, 0.35],
+        [-0.78, 0.92, 0.48, -0.45, 0.65],
+        [0.82, 0.94, 0.44, 0.52, 0.55],
+        [-0.45, 1.15, -0.58, -0.35, -0.55],
+        [0.52, 1.12, -0.54, 0.42, -0.45],
+        [-1.18, 0.62, 0.05, -0.88, 0.05],
+        [1.16, 0.65, -0.05, 0.88, -0.05],
+        [0.05, 0.72, -0.96, 0.05, -0.78],
+        [-0.12, 0.62, 0.98, -0.08, 0.78]
+      ];
+      lilies.forEach(([cx, cy, cz, dx, dz]) => {
+        const petals = 6;
+        for (let p = 0; p < petals; p++) {
+          const ang = (p / petals) * Math.PI * 2 + 0.25;
+          for (let s = 0; s < 140; s++) {
+            const t = rand();
+            const width = Math.sin(t * Math.PI) * 0.24;
+            const side = (rand() - 0.5) * 2 * width;
+            const curl = Math.pow(t, 1.6) * 0.58;
+            const px = cx + Math.cos(ang) * curl - Math.sin(ang) * side + dx * 0.25;
+            const pz = cz + Math.sin(ang) * curl + Math.cos(ang) * side + dz * 0.25;
+            const py = cy + Math.sin(t * Math.PI * 0.75) * 0.28 - Math.pow(t, 2.3) * 0.14;
+            let col = mix([214, 14, 100], [250, 98, 168], t * 0.7);
+            if (t > 0.74) col = mix(col, [255, 244, 249], (t - 0.74) / 0.26);
+            if (t < 0.22) col = [185, 212, 86];
+            if (t > 0.35 && t < 0.65 && rand() < 0.09) col = [118, 0, 44];
+            particles.push({
+              x: px, y: py, z: pz,
+              color: col, kind: "lily", stage: 0.45 + rand() * 0.45
+            });
+          }
+        }
+        // سداة برتقالية
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2;
+          for (let r = 0; r < 6; r++) {
+            const dist = r * 0.06;
+            particles.push({
+              x: cx + Math.cos(a) * dist,
+              y: cy + 0.14 + dist * 0.4,
+              z: cz + Math.sin(a) * dist,
+              color: r > 3 ? [232, 118, 28] : [224, 226, 172],
+              kind: "stamen",
+              stage: 0.6 + rand() * 0.3
+            });
+          }
+        }
+      });
+    }
+
+    buildBouquet();
+
+    const zBuffer = new Float32Array(COLS * ROWS);
+    const charBuffer = new Uint8Array(COLS * ROWS);
+    const colorBuffer = new Uint8ClampedArray(COLS * ROWS * 3);
+
+    let time = 0;
+    let progress = 0;
+    let paused = false;
+
+    function drawButterfly(t, build) {
+      if (build < 0.52) return;
+      const alpha = clamp((build - 0.52) / 0.25, 0, 1);
+      const bx = canvas.width * 0.26 + Math.cos(t * 1.1) * 18;
+      const by = TOP_PAD + GRID_H * (0.36 - alpha * 0.16) + Math.sin(t * 1.8) * 12;
+      const flap = 0.35 + 0.65 * Math.abs(Math.sin(t * 8.5));
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(-0.35 + Math.sin(t * 1.2) * 0.12);
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = "rgba(75, 195, 255, 0.9)";
+      ctx.shadowBlur = 16;
+
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = "#1b78f6";
+        ctx.beginPath();
+        ctx.ellipse(side * 16 * flap, -4, 18 * flap, 11, side * -0.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#8ce0ff";
+        ctx.beginPath();
+        ctx.ellipse(side * 13 * flap, -5, 10 * flap, 5, side * -0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function render() {
+      if (!paused) {
+        time += 0.025;
+        progress = Math.min(1, progress + 0.0055);
+      }
+
+      ctx.fillStyle = "#050507";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      zBuffer.fill(-1e9);
+      charBuffer.fill(0);
+
+      const yaw = 1.42 + Math.sin(time * 0.55) * 0.45;
+      const tilt = 0.52;
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.stage > progress) continue;
+
+        const rx = p.x * cosY - p.z * sinY;
+        const rz0 = p.x * sinY + p.z * cosY;
+        const ry = p.y * cosT - rz0 * sinT;
+        const rz = p.y * sinT + rz0 * cosT;
+
+        const scale = 5.4 / (5.4 - rz * 0.55);
+        const sx = rx * scale;
+        const sy = ry * scale;
+
+        const col = Math.floor((sx * 0.27 + 0.5) * COLS);
+        const row = Math.floor((0.56 - sy * 0.24) * ROWS);
+        if (col < 0 || col >= COLS || row < 0 || row >= ROWS) continue;
+
+        const idx = row * COLS + col;
+        if (rz > zBuffer[idx]) {
+          zBuffer[idx] = rz;
+          const shade = clamp(0.62 + (rz + 1.5) * 0.24, 0.25, 1.25);
+          const ci = Math.min(CHARS.length - 1, Math.floor(clamp(shade * 0.72, 0, 0.99) * CHARS.length));
+          charBuffer[idx] = ci;
+          const o = idx * 3;
+          colorBuffer[o] = clamp(p.color[0] * shade, 0, 255);
+          colorBuffer[o + 1] = clamp(p.color[1] * shade, 0, 255);
+          colorBuffer[o + 2] = clamp(p.color[2] * shade, 0, 255);
+        }
+      }
+
+      ctx.font = `bold ${Math.floor(CELL_H * 1.05)}px ui-monospace, Consolas, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let r = 0; r < ROWS; r++) {
+        const y = TOP_PAD + (r + 0.5) * CELL_H;
+        for (let c = 0; c < COLS; c++) {
+          const idx = r * COLS + c;
+          const ci = charBuffer[idx];
+          if (ci === 0) continue;
+          const o = idx * 3;
+          ctx.fillStyle = `rgb(${colorBuffer[o]},${colorBuffer[o + 1]},${colorBuffer[o + 2]})`;
+          ctx.fillText(CHARS[ci], (c + 0.5) * CELL_W, y);
+        }
+      }
+
+      drawButterfly(time, progress);
+
+      // توقيع صغير مشابه للفيديو
+      ctx.fillStyle = "rgba(215, 215, 225, 0.65)";
+      ctx.font = "14px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("halilcolak.dev", 16, canvas.height - 54);
+
+      ctx.fillStyle = "#ffd9ec";
+      ctx.font = "bold 23px 'Segoe UI', Tahoma, Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("كل عام وأنت بألف خير حبيبي حسوناتي", canvas.width / 2, canvas.height - 18);
+
+      requestAnimationFrame(render);
+    }
+
+    document.getElementById("replay").onclick = () => { progress = 0; };
+    document.getElementById("pause").onclick = () => { paused = !paused; };
+    render();
+  </script>
+</body>
+</html>
